@@ -85,11 +85,16 @@ services:
         # `NEXT_PUBLIC_*` qurish paytida kodga yoziladi — shuning uchun `args`.
         # Brauzer API ga shu manzil orqali murojaat qiladi.
         NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-https://samarqandyoshlari.uz/api/v1}
+        # Google Search Console / Yandex Webmaster tasdiqlash kodi (bo'sh bo'lishi mumkin)
+        GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
+        YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
     container_name: samyosh_front
     restart: unless-stopped
     logging: *logging
     environment:
       NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-https://samarqandyoshlari.uz/api/v1}
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
+      YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
       # Server tomondagi so'rovlar ichki tarmoq orqali — tashqariga chiqmaydi
       INTERNAL_API_URL: http://web:8000/api/v1
       NODE_ENV: production

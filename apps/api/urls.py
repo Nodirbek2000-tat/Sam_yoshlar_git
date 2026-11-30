@@ -2,8 +2,8 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 
-from . import (admin_views, auth_views, cabinet_views, funded_views, laureate_views, offer_views,
-               office_views, poll_views, region_stats, views)
+from . import (admin_views, auth_views, cabinet_views, district_map, funded_views, laureate_views,
+               offer_views, office_views, poll_views, region_stats, views)
 
 app_name = 'api'
 
@@ -45,6 +45,8 @@ urlpatterns = [
     # --- Umumiy ---
     path('overview/', views.Overview.as_view(), name='overview'),
     path('reference/', views.ReferenceData.as_view(), name='reference'),
+    # Bosh sahifadagi xarita: tumanlar kesimida yoshlar va startaplar soni
+    path('hududlar/', district_map.district_map, name='district_map'),
 
     # --- Yangiliklar ---
     path('news/', views.NewsList.as_view(), name='news_list'),

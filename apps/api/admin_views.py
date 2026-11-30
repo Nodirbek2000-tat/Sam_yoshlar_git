@@ -465,6 +465,9 @@ class PanelNews(APIView):
     permission_classes = [IsPanelAdmin]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
+    #: Bir sahifada nechta xabar; qolganlari `?page=2`, `?page=3` ...
+    PAGE_SIZE = 50
+
     def get(self, request):
         queryset = News.objects.all().order_by('-published_at').prefetch_related('photos')
 
@@ -476,9 +479,20 @@ class PanelNews(APIView):
         if category:
             queryset = queryset.filter(category=category)
 
-        rows = queryset[:60]
+        total = queryset.count()
+        pages = max(1, -(-total // self.PAGE_SIZE))
+        try:
+            page = int(request.query_params.get('page', 1))
+        except (TypeError, ValueError):
+            page = 1
+        page = min(max(page, 1), pages)
+
+        start = (page - 1) * self.PAGE_SIZE
+        rows = queryset[start:start + self.PAGE_SIZE]
         return Response({
-            'count': queryset.count(),
+            'count': total,
+            'page': page,
+            'pages': pages,
             'results': s.PanelNewsSerializer(rows, many=True,
                                              context={'request': request}).data,
         })

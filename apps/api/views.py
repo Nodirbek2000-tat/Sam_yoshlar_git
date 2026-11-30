@@ -598,15 +598,19 @@ class PublicProfile(APIView):
         })
 
 
-def public_user_count():
-    """Saytdagi yoshlar soni: admin, tashkilot va yosh chegarasidan o'tganlar sanalmaydi."""
+def public_users():
+    """Saytdagi yoshlar: admin, tashkilot va yosh chegarasidan o'tganlar sanalmaydi."""
     from django.contrib.auth import get_user_model
 
     from apps.accounts.models import AGE_LIMIT
 
     return (get_user_model().objects.filter(is_active=True, is_superuser=False)
             .exclude(role__in=[Role.ADMIN, Role.ORGANIZATION])
-            .exclude(age__gt=AGE_LIMIT).count())
+            .exclude(age__gt=AGE_LIMIT))
+
+
+def public_user_count():
+    return public_users().count()
 
 
 class PeerList(generics.ListAPIView):
