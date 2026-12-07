@@ -181,6 +181,7 @@ def poll_data(request, poll, options, *, reveal=None, limit=None):
     return {
         'id': poll.pk,
         'slug': poll.slug,
+        'kind': poll.kind,
         'title': poll.title,
         'description': poll.description,
         'image': absolute(request, poll.image),
@@ -475,8 +476,14 @@ class PanelPollSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Poll
-        fields = ['title', 'description', 'image', 'remove_image', 'ends_at',
+        fields = ['kind', 'title', 'description', 'image', 'remove_image', 'ends_at',
                   'is_active', 'show_results', 'podium_min_votes', 'apply_open']
+
+    def validate_kind(self, value):
+        # Tanlovning yo'nalishlari va arizalari oddiy so'rovnomaga mos kelmaydi
+        if self.instance is not None and value != self.instance.kind:
+            raise serializers.ValidationError("So'rovnoma turini keyin o'zgartirib bo'lmaydi.")
+        return value
 
     def validate_title(self, value):
         value = value.strip()
@@ -512,7 +519,7 @@ class OptionInput(serializers.Serializer):
     # Yangi nomzod rasmi `photo_<key>` nomli fayl bo'lib keladi
     key = serializers.CharField(max_length=40, required=False, allow_blank=True, default='')
     name = serializers.CharField(max_length=150, error_messages={
-        'blank': "Nomzod ismini kiriting.", 'required': "Nomzod ismini kiriting."})
+        'blank': "Nomini kiriting.", 'required': "Nomini kiriting."})
     mahalla = serializers.CharField(max_length=150, required=False, allow_blank=True, default='')
     district = serializers.ChoiceField(choices=SamarqandDistrict.choices, required=False,
                                        allow_blank=True, default='')
@@ -620,8 +627,14 @@ def _first_error(errors):
     return str(errors)
 
 
-def parse_options(request, poll, refs):
+#: Oddiy so'rovnomada tanlash uchun kamida shuncha variant bo'lsin
+MIN_SIMPLE_OPTIONS = 2
+
+
+def parse_options(request, poll, refs, noun='nomzod'):
     """Panel yuborgan nomzodlar ro'yxatini tekshiradi (bazaga hali yozmaydi).
+
+    `noun` — xato xabaridagi so'z: tanlovda «nomzod», oddiy so'rovnomada «variant».
 
     Hamma narsa shu yerda tekshiriladi — saqlash boshlangach xato chiqib,
     yarim yozilgan so'rovnoma qolib ketmasin.
@@ -651,19 +664,19 @@ def parse_options(request, poll, refs):
         row = OptionInput(data=item)
         if not row.is_valid():
             raise serializers.ValidationError(
-                {'options': f"{number}-nomzod: {_first_error(row.errors)}"})
+                {'options': f"{number}-{noun}: {_first_error(row.errors)}"})
         data = dict(row.validated_data)
 
         if data.get('id'):
             if data['id'] not in existing or data['id'] in seen:
                 raise serializers.ValidationError(
-                    {'options': f"{number}-nomzod topilmadi — sahifani yangilang."})
+                    {'options': f"{number}-{noun} topilmadi — sahifani yangilang."})
             seen.add(data['id'])
 
         data['category'] = str(data.get('category') or '').strip()
         if refs and data['category'] not in refs:
             raise serializers.ValidationError(
-                {'options': f"{number}-nomzod: yo'nalishni tanlang."})
+                {'options': f"{number}-{noun}: yo'nalishni tanlang."})
         if not refs:
             data['category'] = ''
         # Ovozlar yo'nalishga bog'langan — ovozi bor nomzodni boshqasiga o'tkazib bo'lmaydi
@@ -671,7 +684,7 @@ def parse_options(request, poll, refs):
             current = existing[data['id']].category_id
             if data['category'] != (str(current) if current else ''):
                 raise serializers.ValidationError({'options': (
-                    f"{number}-nomzodning ovozlari bor — yo'nalishini o'zgartirib bo'lmaydi.")})
+                    f"{number}-{noun}ning ovozlari bor — yo'nalishini o'zgartirib bo'lmaydi.")})
 
         photo = request.FILES.get(f"photo_{data['key']}") if data['key'] else None
         if photo is not None:
@@ -680,7 +693,7 @@ def parse_options(request, poll, refs):
                 validate_image_size(photo)
             except serializers.ValidationError as error:
                 raise serializers.ValidationError(
-                    {'options': f"{number}-nomzod rasmi: {_first_error(error.detail)}"})
+                    {'options': f"{number}-{noun} rasmi: {_first_error(error.detail)}"})
         data['photo'] = photo
         rows.append(data)
 
@@ -758,7 +771,9 @@ def panel_poll_data(request, poll):
     data = poll_data(request, poll, options, reveal=True)
     data['url'] = f'/sorovnomalar/{poll.slug}'
     data['apply_open'] = poll.apply_open
-    data['apply_url'] = f'/sorovnomalar/ariza/{poll.apply_token}' if poll.apply_token else None
+    # Oddiy so'rovnomada ariza yo'q — variantlarni admin o'zi yozadi
+    data['apply_url'] = (f'/sorovnomalar/ariza/{poll.apply_token}'
+                         if poll.apply_token and not poll.is_simple else None)
     data['pending_count'] = getattr(poll, 'pending_count', 0)
     # Tahrirlash formasi uchun nomzodlar asl tartibida
     data['editable'] = [
@@ -772,16 +787,22 @@ def save_poll(request, poll):
     created = poll is None
     serializer = PanelPollSerializer(poll, data=request.data, partial=not created)
     serializer.is_valid(raise_exception=True)
+    kind = serializer.validated_data.get('kind') or (poll.kind if poll else Poll.Kind.CONTEST)
+    simple = kind == Poll.Kind.SIMPLE
 
+    # Oddiy so'rovnomada yo'nalish bo'lmaydi — yuborilsa ham e'tiborga olinmaydi
     categories = existing_categories = None
-    if 'categories' in request.data:
+    if 'categories' in request.data and not simple:
         categories, existing_categories = parse_categories(request, poll)
     refs = category_refs(categories, poll)
 
     # Faqat ko'rinishni almashtirish (ko'z tugmasi) — nomzodlarga tegmaymiz
     rows = None
     if created or 'options' in request.data:
-        rows, existing = parse_options(request, poll, refs)
+        rows, existing = parse_options(request, poll, refs, 'variant' if simple else 'nomzod')
+        if simple and len(rows) < MIN_SIMPLE_OPTIONS:
+            raise serializers.ValidationError(
+                {'options': f"Kamida {MIN_SIMPLE_OPTIONS} ta variant kiriting."})
 
         # Ovozi bor nomzod o'chsa, ovozlari ham butunlay o'chadi. Brauzerdagi
         # sonlar eskirgan bo'lishi mumkin — shuning uchun server o'zi tekshiradi

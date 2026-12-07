@@ -388,6 +388,7 @@ class PollTests(TestCase):
         setting.save()
         self.client.force_login(self.admin)
         response = self.client.post('/boshqaruv/content/poll/add/', {
+            'kind': 'contest',
             'title': "Admin so'rovnomasi", 'description': '', 'ends_at_0': '', 'ends_at_1': '',
             'is_active': 'on', 'show_results': 'on', 'podium_min_votes': '1000',
             'categories-TOTAL_FORMS': '0', 'categories-INITIAL_FORMS': '0',

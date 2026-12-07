@@ -246,13 +246,23 @@ def _unique_slug(model, title, pk, fallback):
 # --------------------------------------------------------------------------
 
 class Poll(TimeStampedModel):
-    """Ochiq ovoz berish: bir nechta nomzod, har kim bir marta ovoz beradi.
+    """Ochiq ovoz berish: bir nechta variant, har kim bir marta ovoz beradi.
+
+    Ikki turi bor: **oddiy** — istalgan savol, variantlarni admin o'zi yozadi;
+    **tanlov** — nomzodlar maxfiy havola orqali o'zi ariza beradi, yo'nalishlar
+    va 1-2-3 o'rin bilan (masalan, «Eng yaxshi mahalla yetakchisi»).
 
     Ovozlar soni alohida hisoblagichda saqlanmaydi — har safar `PollVote`
     yozuvlaridan sanaladi. Shunda bir vaqtda kelgan ovozlar yoki nomzod
     o'chirilganda son hech qachon «adashmaydi».
     """
 
+    class Kind(models.TextChoices):
+        SIMPLE = 'simple', "Oddiy so'rovnoma"
+        CONTEST = 'contest', "Tanlov (nomzodlar ariza beradi)"
+
+    # Yaratilgach o'zgarmaydi: tanlovning yo'nalishlari va arizalari oddiyga mos kelmaydi
+    kind = models.CharField("Turi", max_length=10, choices=Kind.choices, default=Kind.CONTEST)
     title = models.CharField("Sarlavha", max_length=250)
     slug = models.SlugField("Havola", max_length=270, unique=True, blank=True)
     description = models.TextField("Tavsif", blank=True)
@@ -297,9 +307,13 @@ class Poll(TimeStampedModel):
         return self.is_active and not self.is_closed
 
     @property
+    def is_simple(self):
+        return self.kind == self.Kind.SIMPLE
+
+    @property
     def accepts_applications(self):
-        """Ariza havolasi ishlaydimi: qabul yoqilgan va ovoz berish tugamagan."""
-        return self.apply_open and not self.is_closed
+        """Ariza havolasi ishlaydimi: tanlov, qabul yoqilgan va ovoz berish tugamagan."""
+        return not self.is_simple and self.apply_open and not self.is_closed
 
     def new_apply_token(self):
         """Yangi kalit — eski havola darhol ishlamay qoladi."""
