@@ -490,7 +490,23 @@ class RoleChoiceTests(TestCase):
 
     def test_reference_offers_self_serve_roles_only(self):
         values = {row['value'] for row in self.client.get('/api/v1/reference/').json()['roles']}
-        self.assertEqual(values, {'yosh', 'entrepreneur', 'startupper'})
+        self.assertEqual(values, {'yosh', 'entrepreneur', 'startupper', 'investor'})
+
+    def test_investor_is_ready_right_after_choosing(self):
+        """Investordan anketa so'ralmaydi — rolni tanlashi bilan kabinet ochiladi."""
+        user = User.objects.create_user(email='investor@samarqandyoshlari.uz',
+                                        password='Parol12345', full_name="Investor")
+        auth = {'HTTP_AUTHORIZATION': f"Bearer {tokens_for(user)['access']}"}
+
+        response = self.client.patch('/api/v1/auth/me/', {'role': 'investor'},
+                                     content_type='application/json', **auth)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['role'], 'investor')
+        self.assertIsNone(response.json()['onboarding'])
+
+        user.refresh_from_db()
+        self.assertEqual(user.role, 'investor')
+        self.assertTrue(user.is_verified)
 
     def test_user_can_pick_youth_role(self):
         user = User.objects.create_user(email='tanlov@samarqandyoshlari.uz',

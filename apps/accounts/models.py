@@ -11,6 +11,8 @@ class Role(models.TextChoices):
     YOUTH = 'yosh', "Yosh"
     ENTREPRENEUR = 'entrepreneur', "Tadbirkor"
     STARTUPPER = 'startupper', "Startupper"
+    # Anketa so'ralmaydi — tanlashi bilan kabinet ochiladi (startaplarga taklif yuboradi)
+    INVESTOR = 'investor', "Investor"
     ORGANIZATION = 'organization', "Tashkilot"
     ADMIN = 'admin', "Administrator"
 
