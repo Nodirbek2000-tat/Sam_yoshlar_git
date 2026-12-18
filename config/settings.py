@@ -62,6 +62,7 @@ LOCAL_APPS = [
     'apps.cabinet',
     'apps.panel',
     'apps.abroad',
+    'apps.lessons',
     'apps.api',
 ]
 
@@ -151,6 +152,16 @@ TELEGRAM_BOT_USERNAME = env('TELEGRAM_BOT_USERNAME', 'yoshtadbirkorlarbot')
 # Samarqand startuplar ofisi: username'i yo'q startaplar shu akkaunt orqali bog'lanadi
 OFFICE_STARTUPS_TELEGRAM = env('OFFICE_STARTUPS_TELEGRAM', 'sam_ecobench').lstrip('@')
 TELEGRAM_API_SECRET = env('TELEGRAM_API_SECRET', '')
+
+# --- Startap darsliklari: AI (Claude) va ovoz (ElevenLabs) ---
+# Kalit bo'lmasa sayt ishlayveradi: AI savol/agent «hali ulanmagan» deydi, darslar ovozsiz chiqadi
+ANTHROPIC_API_KEY = env('ANTHROPIC_API_KEY', '')
+LESSON_AI_MODEL = env('LESSON_AI_MODEL', 'claude-opus-5-5')
+#: Bir foydalanuvchi bir kunda AI'ga shuncha savol bera oladi
+LESSON_AI_DAILY_LIMIT = int(env('LESSON_AI_DAILY_LIMIT', '20'))
+ELEVENLABS_API_KEY = env('ELEVENLABS_API_KEY', '')
+ELEVENLABS_VOICE_ID = env('ELEVENLABS_VOICE_ID', '')
+ELEVENLABS_MODEL_ID = env('ELEVENLABS_MODEL_ID', 'eleven_v3')
 
 # Tashqi manzil (https://samarqandyoshlari.uz). API rasm havolalarini shu bilan
 # yasaydi — sayt Django'ga ichki `web:8000` orqali murojaat qilsa ham

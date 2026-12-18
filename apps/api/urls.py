@@ -3,7 +3,7 @@ from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 
 from . import (admin_views, auth_views, cabinet_views, district_map, funded_views, laureate_views,
-               offer_views, office_views, poll_views, region_stats, views)
+               lesson_views, offer_views, office_views, poll_views, region_stats, views)
 
 app_name = 'api'
 
@@ -158,6 +158,15 @@ urlpatterns = [
          name='panel_office_import'),
     path('panel/office-startups/<int:pk>/tahrir/', office_views.PanelOfficeStartupDetail.as_view(),
          name='panel_office_startup_detail'),
+    path('darsliklar/', lesson_views.lesson_list, name='lesson_list'),
+    path('darsliklar/<slug:slug>/', lesson_views.lesson_detail, name='lesson_detail'),
+    path('darsliklar/<slug:slug>/test/', lesson_views.lesson_quiz, name='lesson_quiz'),
+    path('darsliklar/<slug:slug>/savol/', lesson_views.lesson_ask, name='lesson_ask'),
+    path('panel/darsliklar/', lesson_views.PanelLessons.as_view(), name='panel_lessons'),
+    path('panel/darsliklar/agent/', lesson_views.panel_lesson_agent, name='panel_lesson_agent'),
+    path('panel/darsliklar/savollar/', lesson_views.panel_lesson_questions, name='panel_lesson_questions'),
+    path('panel/darsliklar/<int:pk>/', lesson_views.PanelLessonDetail.as_view(), name='panel_lesson_detail'),
+    path('panel/darsliklar/<int:pk>/ovoz/', lesson_views.panel_lesson_voice, name='panel_lesson_voice'),
     path('panel/polls/', poll_views.PanelPolls.as_view(), name='panel_polls'),
     path('panel/polls/<int:pk>/', poll_views.PanelPollDetail.as_view(),
          name='panel_poll_detail'),
