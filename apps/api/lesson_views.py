@@ -1,5 +1,7 @@
 """Startap darsliklari API: ochiq darslar, test, AI savol va panel (AI agent, ovoz, kuzatuv)."""
 
+import json
+import os
 from datetime import timedelta
 
 import anthropic
@@ -26,6 +28,9 @@ from .admin_views import IsPanelAdmin
 WORDS_PER_SECOND = 2.4
 MAX_STEPS = 20
 MAX_QUESTIONS = 10
+#: Panelda yuklanadigan dars videosi (nginx ham shu chegarada)
+VIDEO_MAX_BYTES = 500 * 1024 * 1024
+VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mov', '.m4v'}
 
 
 def step_seconds(step):
@@ -45,8 +50,9 @@ def step_data(request, step):
     }
 
 
-def lesson_card(lesson):
+def lesson_card(lesson, request=None):
     steps = list(lesson.steps.all())
+    step_minutes = max(1, round(sum(step_seconds(step) for step in steps) / 60)) if steps else 0
     return {
         'id': lesson.pk,
         'slug': lesson.slug,
@@ -54,8 +60,11 @@ def lesson_card(lesson):
         'summary': lesson.summary,
         'icon': lesson.icon,
         'steps_count': len(steps),
-        'minutes': max(1, round(sum(step_seconds(step) for step in steps) / 60)),
+        'minutes': (lesson.video_minutes or step_minutes or 1) if lesson.video else max(1, step_minutes),
         'has_audio': bool(steps) and all(step.audio for step in steps),
+        'has_video': bool(lesson.video),
+        'video': s.absolute(request, lesson.video) if (request and lesson.video) else None,
+        'video_minutes': lesson.video_minutes,
     }
 
 
@@ -74,7 +83,7 @@ def lesson_list(request):
     lessons = list(published_lessons())
     modules = []
     for module in LessonModule.objects.filter(is_published=True):
-        items = [lesson_card(lesson) for lesson in lessons if lesson.module_id == module.pk]
+        items = [lesson_card(lesson, request) for lesson in lessons if lesson.module_id == module.pk]
         if items:
             modules.append({'id': module.pk, 'slug': module.slug, 'title': module.title,
                             'description': module.description, 'icon': module.icon,
@@ -95,7 +104,7 @@ def lesson_detail(request, slug):
         return {'slug': item.slug, 'title': item.title} if item else None
 
     return Response({
-        **lesson_card(lesson),
+        **lesson_card(lesson, request),
         'module': {'slug': lesson.module.slug, 'title': lesson.module.title},
         'steps': [step_data(request, step) for step in lesson.steps.all()],
         # To'g'ri javob brauzerga yuborilmaydi — test serverda tekshiriladi
@@ -168,8 +177,8 @@ class ContentError(ValueError):
 
 
 def clean_steps(raw):
-    if not isinstance(raw, list) or not raw:
-        raise ContentError("Kamida bitta qadam bo'lsin.")
+    if not isinstance(raw, list):
+        raise ContentError("Qadamlar ro'yxat bo'lsin.")
     if len(raw) > MAX_STEPS:
         raise ContentError(f"Qadamlar {MAX_STEPS} tadan oshmasin.")
     steps = []
@@ -235,7 +244,7 @@ def save_quiz(lesson, quiz):
 
 def panel_lesson(request, lesson):
     return {
-        **lesson_card(lesson),
+        **lesson_card(lesson, request),
         'module': lesson.module_id,
         'order': lesson.order,
         'is_published': lesson.is_published,
@@ -247,8 +256,30 @@ def panel_lesson(request, lesson):
     }
 
 
+def _json_field(value):
+    """Multipart formada qadamlar/test JSON matn bo'lib keladi."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value or '[]')
+        except ValueError as error:
+            raise ContentError("Qadamlar yoki test noto'g'ri formatda.") from error
+    return value
+
+
+def _flag(value):
+    return str(value).strip().lower() in ('1', 'true', 'on', 'yes')
+
+
+def clean_video(upload):
+    if os.path.splitext(upload.name)[1].lower() not in VIDEO_EXTENSIONS:
+        raise ContentError("Video mp4, webm yoki mov formatida bo'lsin.")
+    if upload.size > VIDEO_MAX_BYTES:
+        raise ContentError("Video 500 MB dan oshmasin — 720p ga siqib yuklang.")
+    return upload
+
+
 def apply_lesson(request, lesson):
-    """Panel formasi: oddiy maydonlar + (berilgan bo'lsa) qadamlar va test."""
+    """Panel formasi (JSON yoki multipart): maydonlar, video, qadamlar va test."""
     data = request.data
     if 'module' in data:
         lesson.module = get_object_or_404(LessonModule, pk=data.get('module'))
@@ -258,13 +289,25 @@ def apply_lesson(request, lesson):
     if 'order' in data:
         lesson.order = int(data.get('order') or 0)
     if 'is_published' in data:
-        lesson.is_published = bool(data.get('is_published'))
+        lesson.is_published = _flag(data.get('is_published'))
+    if 'video_minutes' in data:
+        minutes = str(data.get('video_minutes') or '').strip()
+        lesson.video_minutes = int(minutes) if minutes.isdigit() else None
+    upload = request.FILES.get('video')
+    video = clean_video(upload) if upload else None
+    old_video = lesson.video.name if lesson.video and (video or _flag(data.get('remove_video'))) else ''
     if not lesson.title:
         raise ContentError("Dars nomini yozing.")
-    steps = clean_steps(data['steps']) if 'steps' in data else None
-    quiz = clean_quiz(data['quiz']) if 'quiz' in data else None
+    steps = clean_steps(_json_field(data['steps'])) if 'steps' in data else None
+    quiz = clean_quiz(_json_field(data['quiz'])) if 'quiz' in data else None
     with transaction.atomic():
+        if video:
+            lesson.video = video
+        elif old_video:
+            lesson.video = ''
         lesson.save()
+        if old_video:
+            lesson.video.storage.delete(old_video)
         if steps is not None:
             save_steps(lesson, steps)
         if quiz is not None:
@@ -315,6 +358,8 @@ class PanelLessonDetail(APIView):
 
     def delete(self, request, pk):
         lesson = get_object_or_404(Lesson, pk=pk)
+        if lesson.video:
+            lesson.video.storage.delete(lesson.video.name)
         for step in lesson.steps.exclude(audio=''):
             step.audio.storage.delete(step.audio.name)
         lesson.delete()

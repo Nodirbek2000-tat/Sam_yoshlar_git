@@ -149,3 +149,50 @@ class LessonPanelTests(TestCase):
         data = self.client.get(f"{PANEL}savollar/", **auth(self.admin)).json()
         self.assertEqual(data['questions'][0]['user'], "Yosh")
         self.assertEqual(data['quiz_stats'][0]['avg_percent'], 100)
+
+
+class LessonVideoTests(TestCase):
+    """O'zimiz montaj qilgan videoni panelda yuklash (API kalitlarisiz)."""
+
+    def setUp(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.file = SimpleUploadedFile
+        self.admin = User.objects.create_superuser(email='a@test.uz', password='x', full_name="Admin",
+                                                   telegram_id=500)
+        self.module = LessonModule.objects.create(title="Sotuv")
+
+    def upload(self, name='dars.mp4', **extra):
+        data = {'module': self.module.pk, 'title': "Videoli dars", 'is_published': 'true',
+                'video_minutes': '12', 'steps': '[]',
+                'quiz': '[{"text": "Savol?", "options": ["Ha", "Yo\'q"], "correct": 0}]',
+                'video': self.file(name, b'\x00' * 64, content_type='video/mp4'), **extra}
+        return self.client.post(PANEL, data, **auth(self.admin))
+
+    def test_video_lesson_without_board_steps(self):
+        response = self.upload()
+        self.assertEqual(response.status_code, 201, response.content)
+        lesson = Lesson.objects.get()
+        self.assertTrue(lesson.is_published)
+        self.assertEqual(lesson.steps.count(), 0)
+        public = self.client.get(f"{BASE}{lesson.slug}/").json()
+        self.assertTrue(public['video'].endswith('.mp4'))
+        self.assertEqual(public['minutes'], 12)
+        self.assertEqual(len(public['quiz']), 1)
+        # Videoni olib tashlash fayl bilan birga
+        name = lesson.video.name
+        self.client.patch(f"{PANEL}{lesson.pk}/", {'remove_video': True}, content_type='application/json',
+                          **auth(self.admin))
+        lesson.refresh_from_db()
+        self.assertFalse(lesson.video)
+        self.assertFalse(lesson.video.storage.exists(name))
+
+    def test_rejects_non_video_file(self):
+        response = self.upload(name='virus.exe')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Lesson.objects.count(), 0)
+
+    def test_false_string_keeps_lesson_hidden(self):
+        response = self.upload(is_published='false')
+        lesson = Lesson.objects.get(pk=response.json()['id'])
+        self.assertFalse(lesson.is_published)
+        lesson.video.storage.delete(lesson.video.name)

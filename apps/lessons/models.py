@@ -54,6 +54,9 @@ class Lesson(TimeStampedModel):
     summary = models.CharField("Qisqacha", max_length=400, blank=True)
     icon = models.CharField("Ikonka", max_length=40, default='lightbulb')
     order = models.PositiveSmallIntegerField("Tartib", default=0)
+    #: O'zimiz yozib montaj qilgan dars videosi — bo'lsa, doska o'rniga shu ko'rsatiladi
+    video = models.FileField("Video", upload_to='darslar/video/%Y/%m/', blank=True)
+    video_minutes = models.PositiveSmallIntegerField("Video davomiyligi (daqiqa)", null=True, blank=True)
     # AI agent tayyorlagan dars admin tekshirmaguncha saytda chiqmaydi
     is_published = models.BooleanField("Saytda ko'rinadi", default=False)
 
