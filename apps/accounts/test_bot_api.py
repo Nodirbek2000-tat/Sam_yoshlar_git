@@ -84,6 +84,40 @@ class BotApiTests(TestCase):
                                **self.secret).json()['results']
         self.assertEqual([row['title'] for row in rows], ["Faol"])
 
+    def test_cleaning_is_off_by_default_and_switched_per_group(self):
+        group = RequiredChannel.objects.create(chat_id=-100888, title="Guruh")
+        other = RequiredChannel.objects.create(chat_id=-100889, title="Boshqa guruh")
+        detail = reverse('accounts:bot_channel_detail', args=[group.pk])
+
+        rows = self.client.get(reverse('accounts:bot_channels'), **self.secret).json()['results']
+        self.assertEqual([row['clean_service'] for row in rows], [False, False])
+
+        on = self.client.post(detail, {'clean_service': True},
+                              content_type='application/json', **self.secret)
+        self.assertTrue(on.json()['channel']['clean_service'])
+        # Majburiylik o'z holicha qoladi, boshqa guruhga ham tegmaydi
+        self.assertTrue(on.json()['channel']['is_active'])
+        other.refresh_from_db()
+        self.assertFalse(other.clean_service)
+
+        off = self.client.post(detail, {'clean_service': False},
+                               content_type='application/json', **self.secret)
+        self.assertFalse(off.json()['channel']['clean_service'])
+        self.assertTrue(off.json()['channel']['is_active'])
+
+    def test_cleaning_survives_mandatory_switch_and_re_adding(self):
+        group = RequiredChannel.objects.create(chat_id=-100888, title="Guruh", clean_service=True)
+
+        self.client.post(reverse('accounts:bot_channel_detail', args=[group.pk]),
+                         {'is_active': False}, content_type='application/json', **self.secret)
+        self.client.post(reverse('accounts:bot_channels'),
+                         {'chat_id': -100888, 'title': "Yangi nom"},
+                         content_type='application/json', **self.secret)
+
+        group.refresh_from_db()
+        self.assertEqual(group.title, "Yangi nom")
+        self.assertTrue(group.clean_service)
+
     def test_joins_are_counted_once(self):
         channel = RequiredChannel.objects.create(chat_id=-100777, title="Kanal")
         url = reverse('accounts:bot_channel_joins')

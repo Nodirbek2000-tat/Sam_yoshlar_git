@@ -59,6 +59,7 @@ def channel_row(channel):
         'username': channel.username,
         'link': channel.link,
         'is_active': channel.is_active,
+        'clean_service': channel.clean_service,
         'joined': channel.joined_count,
     }
 
@@ -194,7 +195,11 @@ def bot_channels(request):
 @require_http_methods(['POST', 'DELETE'])
 @bot_only
 def bot_channel_detail(request, pk):
-    """DELETE — o'chirish; POST — faol / faolsiz qilish."""
+    """DELETE — ro'yxatdan o'chirish; POST — sozlamasini o'zgartirish.
+
+    `clean_service` — guruhda «qo'shildi / chiqib ketdi» xabarlari o'chirilsinmi;
+    `is_active` — majburiymi (hech narsa yuborilmasa teskarisiga o'zgaradi).
+    """
     channel = get_object_or_404(RequiredChannel, pk=pk)
 
     if request.method == 'DELETE':
@@ -202,8 +207,12 @@ def bot_channel_detail(request, pk):
         channel.delete()
         return JsonResponse({'ok': True, 'deleted': True, 'title': title})
 
-    channel.is_active = bool(body(request).get('is_active', not channel.is_active))
-    channel.save(update_fields=['is_active'])
+    data = body(request)
+    if 'clean_service' in data:
+        channel.clean_service = bool(data['clean_service'])
+    if 'is_active' in data or 'clean_service' not in data:
+        channel.is_active = bool(data.get('is_active', not channel.is_active))
+    channel.save(update_fields=['is_active', 'clean_service'])
     return JsonResponse({'ok': True, 'channel': channel_row(channel)})
 
 

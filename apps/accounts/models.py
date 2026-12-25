@@ -139,6 +139,8 @@ class RequiredChannel(models.Model):
     title = models.CharField("Nomi", max_length=200)
     invite_link = models.CharField("Havola", max_length=300, blank=True)
     is_active = models.BooleanField("Majburiy", default=True)
+    clean_service = models.BooleanField("«Qo'shildi / chiqib ketdi» xabarlarini o'chirish",
+                                        default=False)
     added_by = models.BigIntegerField("Qo'shgan admin", null=True, blank=True)
     created_at = models.DateTimeField("Qo'shilgan", default=timezone.now)
 
